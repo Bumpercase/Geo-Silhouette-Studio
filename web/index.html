@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1110">
+<title>Geo-Silhouette Studio V3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="Geo-Silhouette Studio home">
+      <span class="brandmark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 20 11 8l9 4 6-7 9 12-5 5 4 9-13 4-8-7-8 1z"/><path d="m11 8 4 10 5-6 6 7 8-2M13 28l7-8 7 8"/></svg></span>
+      <span>GEO<span class="brand-slash">/</span>SILHOUETTE <small>STUDIO V3</small></span>
+    </a>
+    <div class="top-status"><span class="local-pill"><i></i> LOCAL WORKSPACE</span><span id="engineBadge" class="engine-badge">CHECKING ENGINE…</span></div>
+  </header>
+
+  <main id="top">
+    <section class="headline-row">
+      <div><div class="eyebrow">SATELLITE TILE MATCHING WORKFLOW</div><h1>Turn motion into <em>real geography.</em></h1><p class="lede">A local rendering studio for satellite-imagery mosaics. Preview your source, choose where the tiles come from, and control the render pipeline.</p></div>
+      <div class="headline-meta"><span class="meta-dot"></span><span>V3 · DEVELOPMENT BUILD</span><small>LOCALHOST ONLY</small></div>
+    </section>
+
+    <div class="studio-layout">
+      <section class="main-column">
+        <section class="panel preview-panel">
+          <div class="panel-head"><div><span class="step">01</span><div><h2>Preview workspace</h2><p>Source video and latest generated result</p></div></div><span class="subtle" id="previewModeLabel">SOURCE PREVIEW</span></div>
+          <div class="preview-stage">
+            <div class="preview-empty" id="sourceEmpty"><span class="preview-symbol">◫</span><b>Drop your source video here</b><p>MP4, MOV, MKV, AVI, WebM or M4V · up to 2 GB</p><label class="secondary-button" for="videoFile">Choose video</label></div>
+            <video id="sourceVideo" controls playsinline preload="metadata" hidden></video>
+            <div class="preview-corner">SOURCE / INPUT</div>
+          </div>
+          <div class="source-bar"><div class="source-meta"><span class="source-indicator"></span><div><b id="fileName">No source loaded</b><small id="uploadState">Choose a video to begin.</small></div></div><input id="videoFile" type="file" accept="video/*" hidden><label class="secondary-button replace-video" for="videoFile">Replace video</label><div id="uploadProgress" class="upload-progress" hidden><span></span></div></div>
+          <div class="preview-divider"><span>LAST RENDERED OUTPUT</span><span id="outputState">NO OUTPUT YET</span></div>
+          <div class="output-preview" id="outputPreview">
+            <div class="output-empty"><span>▧</span><b>Your rendered video will appear here</b><p>Completed MP4 and still-image exports will be available below.</p></div>
+          </div>
+          <div class="compare-toolbar"><span>RENDER COMPARISON</span><button id="compareToggle" class="text-button" type="button">Open comparison mode</button></div>
+          <div id="comparisonPanel" class="comparison-panel" hidden>
+            <div class="compare-selects"><div class="field"><label for="compareA">VERSION A</label><select id="compareA"><option value="">No rendered videos</option></select></div><div class="field"><label for="compareB">VERSION B</label><select id="compareB"><option value="">No rendered videos</option></select></div></div>
+            <div class="compare-videos"><div><small>VERSION A</small><video id="compareVideoA" controls playsinline></video></div><div><small>VERSION B</small><video id="compareVideoB" controls playsinline></video></div></div>
+            <p class="hint">Playback and seeking follow the player you interact with. Select two separately rendered outputs to compare Normal and Adaptive settings.</p>
+          </div>
+        </section>
+
+        <section class="panel activity-panel">
+          <div class="panel-head"><div><span class="step">02</span><div><h2>Render monitor</h2><p>Progress, throughput and engine diagnostics</p></div></div><span class="status" id="status"><i></i> IDLE</span></div>
+          <div class="progress-card">
+            <div class="progress-top"><div><b id="activityTitle">Ready for a render</b><p id="activityMessage">Upload a video and configure the controls to the right.</p></div><span id="progressPercent">0%</span></div>
+            <div class="progress-track"><span id="progressBar"></span></div>
+            <div class="progress-foot"><span id="progressStage">WAITING</span><span id="progressFrames">0 / 0 FRAMES</span></div>
+          </div>
+          <div class="metrics-row">
+            <div class="metric"><small>RENDER RATE</small><b id="renderRate">—</b></div>
+            <div class="metric"><small>ESTIMATED REMAINING</small><b id="eta">—</b></div>
+            <div class="metric"><small>JOB ID</small><b id="jobId">—</b></div>
+            <div class="metric"><small>SYSTEM CPU</small><b id="systemCpu">—</b></div>
+            <div class="metric"><small>RAM IN USE</small><b id="systemRam">—</b></div>
+          </div>
+          <div class="console-head"><span>ENGINE CONSOLE</span><div class="console-actions"><span id="queueCount">QUEUE · 0</span><button id="clearQueue" type="button">CLEAR QUEUE</button><a href="/api/diagnostics" class="text-button" download>DIAGNOSTICS ↓</a><button id="clearLog" type="button">CLEAR LOG</button></div></div>
+          <pre id="log" aria-live="polite">Studio ready. Engine output will appear here.</pre>
+        </section>
+
+        <section class="panel results-panel">
+          <div class="panel-head"><div><span class="step">03</span><div><h2>Render library</h2><p>Files created by this Studio session</p></div></div><span class="subtle" id="resultCount">0 FILES</span></div>
+          <div id="results" class="results-empty"><span class="result-glyph">▧</span><b>Nothing rendered yet</b><p>Completed videos and preview images will be listed here.</p></div>
+          <div class="cache-tools"><div><b id="cacheInfo">ENGINE CACHE · CHECKING…</b><small>Satellite tiles, country masks and imagery data stored locally.</small></div><button id="refreshCache" class="text-button" type="button">REFRESH</button><button id="clearCache" class="text-button" type="button" disabled>CLEAR CACHE</button></div>
+        </section>
+      </section>
+
+      <aside class="control-column">
+        <section class="panel controls-panel">
+          <div class="panel-head"><div><span class="step">04</span><div><h2>Render controls</h2><p>Configure geography and matching</p></div></div><span class="subtle">SETTINGS</span></div>
+
+          <div class="section-label"><span>GEOGRAPHIC TILE SOURCES</span><span class="section-count">UP TO 4</span></div>
+          <div class="map-wrap">
+            <div id="worldMap" class="world-map" role="group" aria-label="Selectable world map">
+              <div class="map-loading"><span class="spinner"></span>Loading country outlines…</div>
+            </div>
+            <div class="map-caption"><span>CLICK COUNTRIES TO SELECT</span><span id="mapSourceStatus">WORLD MAP</span></div>
+          </div>
+          <div class="selected-countries" id="selectedCountries"><span class="empty-selection">Selected: LKA</span></div>
+          <div class="field-row country-input-row">
+            <div class="field grow"><label for="countrySearch">ADD COUNTRY / ISO-3 CODE</label><input id="countrySearch" maxlength="48" placeholder="Search e.g. Japan or JPN"></div>
+            <button id="addCountryBtn" class="icon-button" type="button" title="Add country">+</button>
+          </div>
+          <p class="hint" id="countryHint">Select a country on the map or enter its three-letter ISO code. Up to four countries can be combined per render.</p>
+
+          <div class="section-label section-spaced"><span>MATCHING CONFIGURATION</span></div>
+          <div class="field"><label for="mode">RENDER MODE</label><select id="mode"><option value="grid">Grid · worldwide tile bank</option><option value="single">Single region · VNM only</option></select></div>
+          <div class="field"><label for="gridStyle">GRID BEHAVIOUR</label><select id="gridStyle"><option value="normal" selected>Normal grid · uniform blocks</option><option value="adaptive">Adaptive grid · detail-based blocks</option></select><p class="hint">Adaptive mode subdivides complex silhouette regions while keeping simple areas larger.</p></div>
+          <div class="field" id="normalGridOptions"><label for="gridSize">NORMAL GRID DENSITY</label><div class="density-options" id="densityOptions"><button type="button" data-grid="4" class="density-choice active"><span class="grid-icon grid-4"></span><b>4 × 4</b><small>LOW</small></button><button type="button" data-grid="8" class="density-choice"><span class="grid-icon grid-8"></span><b>8 × 8</b><small>MEDIUM</small></button><button type="button" data-grid="16" class="density-choice"><span class="grid-icon grid-16"></span><b>16 × 16</b><small>HIGH</small></button></div><input id="gridSize" type="hidden" value="4"></div>
+          <div class="field" id="adaptiveOptions" hidden>
+            <label for="depth">ADAPTIVE MAXIMUM DENSITY</label><select id="depth"><option value="2">4 × 4 maximum · lighter</option><option value="3">8 × 8 maximum · balanced</option><option value="4" selected>16 × 16 maximum · detailed</option></select>
+            <p class="hint">Only cells that need more matching detail are subdivided. Flat areas remain larger.</p>
+            <div class="field"><div class="label-line"><label for="splitAccuracy">CELL MATCH THRESHOLD</label><output id="splitAccOut">0.965</output></div><input id="splitAccuracy" type="range" min="0.80" max="0.995" step="0.005" value="0.965"><p class="hint">Lower values subdivide fewer cells; higher values demand more accurate matches.</p></div>
+            <div class="field"><div class="label-line"><label for="splitEdgeAccuracy">EDGE MATCH THRESHOLD</label><output id="splitEdgeOut">0.900</output></div><input id="splitEdgeAccuracy" type="range" min="0.60" max="0.99" step="0.01" value="0.90"></div>
+            <label class="checkline"><input id="uniformContour" type="checkbox"><span><b>Uniform contour detail</b><small>Subdivide every non-flat silhouette cell to the selected maximum density.</small></span></label>
+          </div>
+          <div class="field"><label for="performance">RENDER PROFILE</label><select id="performance"><option value="fast">Fast preview · limit thread use</option><option value="balanced" selected>Balanced · recommended</option><option value="quality">High quality · more CPU threads</option></select></div>
+          <div class="field"><label for="binarize">SILHOUETTE EXTRACTION</label><select id="binarize"><option value="otsu">Otsu threshold · monochrome</option><option value="adaptive">Adaptive threshold</option><option value="edge">LAB edge detection · colour video</option><option value="bg_diff">Background difference</option></select></div>
+          <div class="field"><div class="label-line"><label for="edgeWeight">EDGE IMPORTANCE</label><output id="edgeOut">1.0</output></div><input id="edgeWeight" type="range" min="0" max="3" step="0.1" value="1"><div class="range-labels"><span>SOFTER MATCH</span><span>SHARPER OUTLINES</span></div></div>
+
+          <div class="section-label section-spaced"><span>FRAME TIMING</span></div>
+          <div class="field-row"><div class="field grow"><label for="startFrame">START FRAME</label><input id="startFrame" type="number" min="0" value="0"></div><div class="field grow"><label for="frameCount">FRAME COUNT</label><input id="frameCount" type="number" min="1" max="10000" value="150"></div></div>
+          <label class="checkline"><input id="singleFrame" type="checkbox"><span><b>Single-frame preview</b><small>Generate one still image before a longer render.</small></span></label>
+          <div class="field"><label for="sampleFps">SOURCE SAMPLING FPS</label><select id="sampleFps"><option value="0" selected>Every source frame · native rate</option><option value="5">5 FPS · very light</option><option value="10">10 FPS · fast</option><option value="15">15 FPS</option><option value="24">24 FPS</option><option value="30">30 FPS</option><option value="60">60 FPS · limited by source</option></select><p class="hint">Controls how often source frames are analysed. Lower sampling reduces unique frames; playback duration is preserved.</p></div>
+          <div class="field"><label for="exportFps">OUTPUT FPS</label><select id="exportFps"><option value="0" selected>Preserve source timing</option><option value="10">10 FPS</option><option value="15">15 FPS</option><option value="24">24 FPS</option><option value="30">30 FPS</option><option value="60">60 FPS</option></select><p class="hint">FFmpeg converts the rendered sequence to the selected playback rate.</p></div>
+          <div class="field"><label for="titleText">VIDEO TITLE</label><input id="titleText" value="GEO SILHOUETTE" maxlength="48"></div>
+
+          <div class="section-label section-spaced"><span>VIDEO & AUDIO EXPORT</span></div>
+          <div class="field"><label for="videoCodec">VIDEO CODEC</label><select id="videoCodec"><option value="h264" selected>H.264 · widely compatible</option><option value="h265">H.265 / HEVC · smaller files</option></select></div>
+          <div class="field-row"><div class="field grow"><label for="videoCrf">QUALITY (CRF)</label><input id="videoCrf" type="number" min="14" max="35" value="18"></div><div class="field grow"><label for="videoPreset">ENCODE SPEED</label><select id="videoPreset"><option>ultrafast</option><option>fast</option><option selected>medium</option><option>slow</option><option>veryslow</option></select></div></div>
+          <div class="field"><label for="audioBitrate">AUDIO BITRATE</label><select id="audioBitrate"><option>128k</option><option selected>192k</option><option>256k</option><option>320k</option></select></div>
+          <div class="field"><label for="audioOffset">AUDIO SYNC OFFSET (MS)</label><input id="audioOffset" type="number" min="-5000" max="5000" step="10" value="0"><p class="hint">Positive values delay the soundtrack; negative values advance it. Range: ±5 seconds.</p></div>
+          <label class="checkline"><input id="noAudio" type="checkbox"><span><b>No audio</b><small>Export the rendered video without the source soundtrack.</small></span></label>
+
+          <div class="section-label section-spaced"><span>PROJECTS & PRESETS</span></div>
+          <div class="field-row"><div class="field grow"><label for="projectName">PROJECT NAME</label><input id="projectName" placeholder="My coastline render"></div><button id="saveProject" class="small-button" type="button">SAVE</button></div>
+          <div class="field-row"><div class="field grow"><label for="projectSelect">OPEN PROJECT</label><select id="projectSelect"><option value="">No saved projects</option></select></div><button id="loadProject" class="small-button" type="button">LOAD</button></div>
+          <div class="field-row"><div class="field grow"><label for="presetSelect">RENDER PRESET</label><select id="presetSelect"><option value="">Choose preset</option><option value="fastPreview">Fast Preview</option><option value="balanced">Balanced</option><option value="highQuality">High Quality</option><option value="ultraDetail">Ultra Detail</option></select></div><button id="savePreset" class="small-button" type="button">SAVE</button></div>
+          <div class="action-row"><button class="primary" id="renderBtn" disabled><span>Start render</span><b>↗</b></button><button class="secondary-button" id="queueBtn" type="button" disabled>QUEUE</button><button class="secondary-button" id="pauseBtn" type="button" hidden>PAUSE</button><button class="cancel" id="cancelBtn" hidden>Cancel render</button></div>
+        </section>
+      </aside>
+    </div>
+
+    <section class="footnote"><span class="foot-icon">i</span><p><b>Local processing.</b> The Studio uses the original upstream Python engine for silhouette extraction, tile matching and composition. First-time setup downloads that engine and its data dependencies. The map preview uses public Natural Earth country outlines; satellite imagery is fetched by the engine from its configured providers. Provider terms, availability and rate limits apply.</p><a href="https://github.com/minsdevv/geo-silhouette" target="_blank" rel="noreferrer">UPSTREAM PROJECT ↗</a></section>
+  </main>
+  <footer><span>GEO/SILHOUETTE STUDIO V3</span><span>127.0.0.1 · LOCAL RENDER WORKSPACE</span></footer>
+</div>
+<script src="/web/app.js"></script>
+</body>
+</html>
