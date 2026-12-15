@@ -6,7 +6,7 @@ Patch compatibility hotfix: the V3 engine patcher now matches the current upstre
 
 A local browser control panel for the original `minsdevv/geo-silhouette` rendering engine. The Studio interface is not a replacement for the upstream satellite matcher: it manages source videos, engine settings, projects, presets, render monitoring and exports on the local PC.
 
-Original concept by MinsDev https://github.com/minsdevv ● https://github.com/minsdevv/geo-silhouette
+Original concept by MinsDev https://github.com/minsdevv • https://github.com/minsdevv/geo-silhouette
 
 
 ## Requirements
