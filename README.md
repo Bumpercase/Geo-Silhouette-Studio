@@ -28,7 +28,7 @@ Original concept by MinsDev https://github.com/minsdevv ● https://github.com/m
 
 The setup script deliberately uses multiline error handling. It does not silently continue when Python, Git, pip, the upstream clone or V3 patching fails. Its console remains open on failure.
 
-## V3 features
+## V3.0.2 features
 
 ### Studio client
 
