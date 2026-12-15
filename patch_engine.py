@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Apply V3 patches, including Windows-safe Esri tile-cache concurrency and recovery.
+"""Apply the V3 compatibility, recovery, export and multi-country patches.
 
 The upstream engine is downloaded by SETUP.bat. This patcher intentionally
 checks known source patterns before editing so upstream changes fail loudly
@@ -238,7 +238,7 @@ def patch_audio_video(engine: Path) -> None:
     new_fallback = 'base + ["-c:a", "aac", "-b:a", str(audio_bitrate), out_audio_path]'
     text = replace_once(text, old_fallback, new_fallback, "audio fallback bitrate")
     old_no_audio = """        if res.returncode != 0:
-            raise RuntimeError(f"ffmpeg audio extraction failed:\n{res.stderr[-800:]}")"""
+            raise RuntimeError(f"ffmpeg audio extraction failed:\\n{res.stderr[-800:]}")"""
     new_no_audio = """        if res.returncode != 0:
             error_text = (res.stderr or "").lower()
             if any(marker in error_text for marker in ("matches no streams", "does not contain any stream", "no audio stream")):
@@ -248,7 +248,7 @@ def patch_audio_video(engine: Path) -> None:
                 except OSError:
                     pass
                 return False
-            raise RuntimeError(f"ffmpeg audio extraction failed:\n{res.stderr[-800:]}")"""
+            raise RuntimeError(f"ffmpeg audio extraction failed:\\n{res.stderr[-800:]}")"""
     text = replace_once(text, old_no_audio, new_no_audio, "silent-video audio fallback")
     old_sig = 'def mux_frames_with_audio(frame_pattern, audio_path, out_video_path, fps=30, start_number=0, audio_offset_s=0.0):'
     new_sig = '''def mux_frames_with_audio(frame_pattern, audio_path, out_video_path, fps=30, start_number=0,
@@ -287,110 +287,6 @@ def patch_audio_video(engine: Path) -> None:
         shutil.copy2(path, backup)
     path.write_text(text, encoding="utf-8", newline="\n")
 
-
-
-def patch_windows_tile_cache(text: str) -> str:
-    # Serialize reads/writes for a given tile and tolerate temporary Windows locks.
-    if "_STUDIO_TILE_CACHE_LOCKS" in text:
-        return text
-
-    if "import threading" not in text:
-        text = replace_once(
-            text, "import tempfile", "import tempfile\nimport threading\nimport time",
-            "Windows-safe tile-cache synchronization imports",
-        )
-    elif "import time" not in text:
-        text = replace_once(
-            text, "import tempfile", "import tempfile\nimport time",
-            "Windows-safe tile-cache retry import",
-        )
-
-    replacement = r'''_STUDIO_TILE_CACHE_LOCKS = {}
-_STUDIO_TILE_CACHE_LOCKS_GUARD = threading.Lock()
-
-
-def _studio_tile_cache_lock(path):
-    key = os.path.normcase(os.path.abspath(path))
-    with _STUDIO_TILE_CACHE_LOCKS_GUARD:
-        return _STUDIO_TILE_CACHE_LOCKS.setdefault(key, threading.Lock())
-
-
-def _studio_read_cached_tile(path):
-    try:
-        with Image.open(path) as image_file:
-            return np.array(image_file.convert("RGB"))
-    except (OSError, ValueError):
-        return None
-
-
-def fetch_esri_tile(z, x, y):
-    # Per-tile locking prevents another worker replacing a JPEG while it is open.
-    # Transient external locks (for example, antivirus scanning) are retried.
-    # If caching remains blocked, use the downloaded image in memory and continue.
-    os.makedirs(TILE_CACHE_DIR, exist_ok=True)
-    path = os.path.join(TILE_CACHE_DIR, f"{z}_{x}_{y}.jpg")
-    lock = _studio_tile_cache_lock(path)
-
-    with lock:
-        cached = _studio_read_cached_tile(path) if os.path.isfile(path) else None
-        if cached is not None:
-            return cached
-
-        if os.path.exists(path):
-            try:
-                os.remove(path)
-            except OSError:
-                pass
-
-        url = f"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-        response = _SESSION.get(url, timeout=15)
-        response.raise_for_status()
-        with Image.open(BytesIO(response.content)) as image_file:
-            rgb = np.array(image_file.convert("RGB"))
-
-        temp_path = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                dir=TILE_CACHE_DIR,
-                prefix=f".{z}_{x}_{y}_",
-                suffix=".tmp",
-                delete=False,
-            ) as tmp:
-                tmp.write(response.content)
-                tmp.flush()
-                temp_path = tmp.name
-
-            for attempt in range(6):
-                try:
-                    os.replace(temp_path, path)
-                    temp_path = None
-                    break
-                except PermissionError:
-                    cached = _studio_read_cached_tile(path) if os.path.isfile(path) else None
-                    if cached is not None:
-                        return cached
-                    if attempt < 5:
-                        time.sleep(0.05 * (2 ** attempt))
-                    else:
-                        print(
-                            f"[tile-cache] WARNING: Windows denied cache replacement for "
-                            f"{os.path.basename(path)} after retries; using downloaded tile without caching."
-                        )
-                        return rgb
-            return rgb
-        finally:
-            if temp_path:
-                try:
-                    os.remove(temp_path)
-                except OSError:
-                    pass
-'''
-
-    pattern = r'(?ms)^def fetch_esri_tile\(z, x, y\):\n.*?(?=^def _harmonize_tile_contrast\()'
-    text = replace_once_regex(
-        text, pattern, replacement + "\n\n", "Windows-safe Esri tile-cache writer"
-    )
-    return text
 
 def patch_tile_bank(engine: Path) -> None:
     path = engine / "tile_bank.py"
@@ -440,7 +336,6 @@ def patch_tile_bank(engine: Path) -> None:
         new_workers = "with ThreadPoolExecutor(max_workers=max(1, int(os.environ.get('GEO_SILHOUETTE_WORKERS', '12')))) as ex:"
         text = replace_once(text, old_workers, new_workers, "tile-fetch worker limit")
         text += MULTI_BANK_SOURCE
-    text = patch_windows_tile_cache(text)
     backup = path.with_suffix(".py.pre-v3")
     if not backup.exists():
         shutil.copy2(path, backup)
@@ -572,7 +467,7 @@ def patch_main(engine: Path) -> None:
         try:
             result = _render_grid(args, T, cap, frames_dir)
         except Exception:
-            print(f"\nRender stopped. Completed frames, if any, were retained in: {frames_dir}")
+            print(f"\\nRender stopped. Completed frames, if any, were retained in: {frames_dir}")
             raise
         journey_temp = os.path.join(frames_dir, "journey.json")
         if os.path.isfile(journey_temp):
