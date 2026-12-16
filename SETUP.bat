@@ -3,7 +3,7 @@ setlocal EnableExtensions
 cd /d "%~dp0"
 cls
 echo ================================================================
-echo           GEO-SILHOUETTE STUDIO V3 - FIRST TIME SETUP
+echo           GEO-SILHOUETTE STUDIO V4 - FIRST TIME SETUP
 echo ================================================================
 echo.
 
@@ -45,11 +45,18 @@ echo [3/6] Installing Studio dependencies...
 "%PYTHON%" -m pip install -r requirements.txt
 if errorlevel 1 goto :studio_deps_failed
 
+set "ENGINE_COMMIT=e804e8ccd818c550f9bd10135b93b58721044188"
 if not exist "geo-silhouette\main.py" (
     echo.
-    echo [4/6] Downloading the original Geo-Silhouette engine...
+    echo [4/6] Downloading the tested Geo-Silhouette engine revision...
     if exist "geo-silhouette" rmdir /s /q "geo-silhouette"
-    git clone --depth 1 https://github.com/minsdevv/geo-silhouette.git "geo-silhouette"
+    git init "geo-silhouette"
+    if errorlevel 1 goto :clone_failed
+    git -C "geo-silhouette" remote add origin https://github.com/minsdevv/geo-silhouette.git
+    if errorlevel 1 goto :clone_failed
+    git -C "geo-silhouette" fetch --depth 1 origin %ENGINE_COMMIT%
+    if errorlevel 1 goto :clone_failed
+    git -C "geo-silhouette" checkout --detach FETCH_HEAD
     if errorlevel 1 goto :clone_failed
 ) else (
     echo.
@@ -64,7 +71,7 @@ echo This can take several minutes; geospatial packages are large.
 if errorlevel 1 goto :engine_deps_failed
 
 echo.
-echo [6/6] Applying and validating V3 engine patches...
+echo [6/6] Applying and validating V4 engine patches...
 "%PYTHON%" patch_engine.py
 if errorlevel 1 goto :patch_failed
 
@@ -76,7 +83,7 @@ if errorlevel 1 goto :ffprobe_warning
 echo.
 echo ================================================================
 echo SETUP COMPLETED SUCCESSFULLY
-echo Run START.bat to open Geo-Silhouette Studio V3.
+echo Run START.bat to open Geo-Silhouette Studio V4.
 echo ================================================================
 pause
 exit /b 0
@@ -117,7 +124,7 @@ echo ERROR: Upstream engine dependencies failed to install.
 echo Review the pip error above before trying again.
 goto :fail
 :patch_failed
-echo ERROR: V3 could not safely patch the upstream source.
+echo ERROR: V4 could not safely patch the upstream source.
 echo The patcher stopped rather than modifying unexpected code.
 echo Please keep this console output for troubleshooting.
 goto :fail

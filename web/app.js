@@ -10,8 +10,17 @@ let sourceVideoUrl = null;
 let previewedOutputName = null;
 let comparisonVisible = false;
 let pollCount = 0;
+let renderActive = false;
+let lastJobsRefresh = 0;
+let currentTheme = 'dark';
 
 const MAP_URL = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson';
+
+window.addEventListener('beforeunload', (event) => {
+  if (!renderActive) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -433,9 +442,79 @@ async function clearCache() {
     await refreshCache();
   } catch (error) { $('activityMessage').textContent = `Cache clear failed: ${error.message}`; }
 }
+function setTheme(theme) {
+  currentTheme = theme === 'light' ? 'light' : 'dark';
+  document.body.classList.toggle('theme-light', currentTheme === 'light');
+  document.documentElement.dataset.theme = currentTheme;
+  $('themeToggle').textContent = currentTheme === 'light' ? '☾' : '☼';
+  $('themeToggle').title = currentTheme === 'light' ? 'Switch to dark theme' : 'Switch to light theme';
+  $('themeToggle').setAttribute('aria-label', $('themeToggle').title);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', currentTheme === 'light' ? '#edf1ed' : '#0b1110');
+  try { localStorage.setItem('geoSilhouetteStudioTheme', currentTheme); } catch (_) { /* private mode */ }
+}
+function setupNavigation() {
+  document.querySelectorAll('.nav-item[data-target]').forEach(button => {
+    button.addEventListener('click', () => {
+      const target = $(button.dataset.target);
+      if (!target) return;
+      document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item === button));
+      target.scrollIntoView({behavior:'smooth', block:'start'});
+    });
+  });
+  const targets = [...document.querySelectorAll('[data-studio-section], [data-control-section]')];
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      const visible = entries.filter(entry => entry.isIntersecting).sort((a,b) => b.intersectionRatio - a.intersectionRatio)[0];
+      if (!visible) return;
+      document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.target === visible.target.id));
+    }, {rootMargin:'-18% 0px -58% 0px', threshold:[0.05,0.2,0.45]});
+    targets.forEach(target => observer.observe(target));
+  }
+}
+function renderJobHistory(items) {
+  const root = $('jobHistory');
+  if (!root) return;
+  if (!items || !items.length) {
+    root.innerHTML = '<div class="jobs-empty">No saved render jobs yet.</div>';
+    return;
+  }
+  root.innerHTML = items.slice(0, 12).map(job => {
+    const label = job.video || job.job_id || 'Render job';
+    const status = String(job.status || 'unknown').toLowerCase();
+    const date = job.created ? new Date(job.created).toLocaleString() : 'Date unavailable';
+    const frames = job.frames_total ? `${job.frames_done || 0}/${job.frames_total} frames` : '';
+    const retry = job.retryable ? `<button class="text-button" type="button" data-retry-job="${escapeHtml(job.job_id)}">RETRY</button>` : '';
+    const output = job.output_file ? `<a class="text-button" href="/api/output/${encodeURIComponent(job.output_file)}" download>OUTPUT ↓</a>` : '';
+    return `<article class="job-card"><div class="job-card-main"><div class="job-card-title" title="${escapeHtml(label)}">${escapeHtml(label)}</div><div class="job-card-meta">${escapeHtml(date)} · ${escapeHtml(frames)} · ${escapeHtml(job.job_id || '')}</div><div class="job-card-message">${escapeHtml(job.message || '')}</div></div><div class="job-card-actions"><span class="job-status ${escapeHtml(status)}">${escapeHtml(status.toUpperCase())}</span>${output}${retry}</div></article>`;
+  }).join('');
+  root.querySelectorAll('[data-retry-job]').forEach(button => button.addEventListener('click', () => retryJob(button.dataset.retryJob, button)));
+}
+async function refreshJobs() {
+  try {
+    const jobs = await api('/api/jobs');
+    renderJobHistory(jobs);
+    lastJobsRefresh = Date.now();
+  } catch (error) {
+    $('jobHistory').innerHTML = `<div class="jobs-empty">Job history unavailable: ${escapeHtml(error.message)}</div>`;
+  }
+}
+async function retryJob(jobId, button) {
+  if (button) button.disabled = true;
+  try {
+    const result = await api(`/api/jobs/${encodeURIComponent(jobId)}/retry`, {method:'POST'});
+    $('activityMessage').textContent = `Retry ${result.job_id} was ${result.queued ? 'added to the queue' : 'started'}.`;
+    beginPolling();
+    await refreshJobs();
+  } catch (error) {
+    $('activityMessage').textContent = `Retry failed: ${error.message}`;
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
 async function poll() {
   try {
     const d = await api('/api/status');
+    renderActive = !!d.running || (d.queued_jobs || []).length > 0;
     setStatus(d.status);
     const title = d.status === 'complete' ? 'Render complete' : d.status === 'error' ? 'Render failed' : d.status === 'paused' ? 'Render paused' : d.running ? 'Processing video' : 'Ready for a render';
     setMessage(title, d.message || '');
@@ -444,6 +523,10 @@ async function poll() {
     $('progressPercent').textContent = `${Math.max(0, Math.min(100, progress))}%`;
     $('progressStage').textContent = String(d.stage || d.status || 'idle').toUpperCase();
     $('progressFrames').textContent = `${d.frames_done || 0} / ${d.frames_total || 0} FRAMES`;
+    const timelinePercent = d.frames_total ? Math.max(0, Math.min(100, (Number(d.frames_done || 0) / Number(d.frames_total)) * 100)) : 0;
+    $('timelineFill').style.width = `${timelinePercent}%`;
+    $('timelineThumb').style.left = `${timelinePercent}%`;
+    $('timelineLabel').textContent = `${d.frames_done || 0} / ${d.frames_total || 0}`;
     $('renderRate').textContent = d.render_fps ? `${Number(d.render_fps).toFixed(2)} fps` : '—';
     $('eta').textContent = d.eta_seconds === null || d.eta_seconds === undefined ? '—' : prettyTime(d.eta_seconds);
     $('jobId').textContent = d.job_id || '—';
@@ -456,12 +539,16 @@ async function poll() {
     $('queueBtn').disabled = !uploaded;
     $('queueCount').textContent = `QUEUE · ${(d.queued_jobs || []).length}`;
     $('clearQueue').disabled = !(d.queued_jobs || []).length;
+    if ((d.queued_jobs || []).length) {
+      $('activityMessage').textContent = `${d.message || ''} · ${d.queued_jobs.length} queued job(s).`;
+    }
     $('pauseBtn').dataset.paused = d.status === 'paused' ? 'true' : 'false';
     $('pauseBtn').textContent = d.status === 'paused' ? 'RESUME' : 'PAUSE';
     $('renderBtn').disabled = !uploaded || !!d.running;
     renderResults(d.outputs || []);
     if (++pollCount % 8 === 0) refreshCache();
-    if (!d.running && poller) { clearInterval(poller); poller = null; }
+    if (Date.now() - lastJobsRefresh > 5000) refreshJobs();
+    if (!d.running && !(d.queued_jobs || []).length && poller) { clearInterval(poller); poller = null; }
   } catch (error) {
     $('activityMessage').textContent = `Cannot reach local server: ${error.message}`;
   }
@@ -535,6 +622,20 @@ function applyPreset(name) {
   saveSettingsQuietly();
 }
 async function init() {
+  let preferredTheme = 'dark';
+  try { preferredTheme = localStorage.getItem('geoSilhouetteStudioTheme') || 'dark'; } catch (_) { /* private mode */ }
+  setTheme(preferredTheme);
+  $('themeToggle').addEventListener('click', () => setTheme(currentTheme === 'dark' ? 'light' : 'dark'));
+  setupNavigation();
+  window.addEventListener('keydown', event => {
+    if (event.altKey || event.metaKey) return;
+    const target = event.target;
+    const typing = target && (['INPUT','TEXTAREA','SELECT'].includes(target.tagName) || target.isContentEditable);
+    if (typing) return;
+    if (event.ctrlKey && event.key === 'Enter') { event.preventDefault(); startRender(); }
+    if (event.ctrlKey && event.shiftKey && event.code === 'Space') { event.preventDefault(); if (!$('pauseBtn').hidden) togglePause(); }
+  });
+  $('refreshJobs').addEventListener('click', refreshJobs);
   $('videoFile').addEventListener('change', event => chooseFile(event.target.files[0]));
   $('edgeWeight').addEventListener('input', event => $('edgeOut').textContent = Number(event.target.value).toFixed(1));
   $('splitAccuracy').addEventListener('input', event => $('splitAccOut').textContent = Number(event.target.value).toFixed(3));
@@ -590,6 +691,7 @@ async function init() {
   await refreshProjects();
   await refreshPresets();
   await refreshCache();
+  await refreshJobs();
   try {
     const health = await api('/api/health');
     const badge = $('engineBadge');
@@ -599,7 +701,7 @@ async function init() {
     } else if (health.engine_installed) {
       badge.textContent = 'ENGINE FOUND · PATCH REQUIRED';
       badge.classList.add('warning');
-      setMessage('Engine needs V3 patching', 'Run SETUP.bat again to apply the V3 engine compatibility and recovery patches.');
+      setMessage('Engine needs V4 patching', 'Run SETUP.bat again to apply the V4 compatibility and reliability patches.');
     } else {
       badge.textContent = 'ENGINE NOT INSTALLED';
       badge.classList.add('warning');
@@ -610,7 +712,9 @@ async function init() {
     $('engineBadge').textContent = 'SERVER DISCONNECTED';
     $('engineBadge').classList.add('warning');
   }
-  await poll();
+  // Start polling on page load too. This reconnects the interface to a render
+  // that continued while the browser tab or window was closed.
+  beginPolling();
 }
 
 init();

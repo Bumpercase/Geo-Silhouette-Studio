@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo ================================================================
-echo       GEO-SILHOUETTE STUDIO V3 - ENGINE PATCH HOTFIX
+echo       GEO-SILHOUETTE STUDIO V4 - ENGINE PATCH HOTFIX
 echo ================================================================
 echo.
 if not exist ".venv\Scripts\python.exe" (
@@ -15,7 +15,7 @@ if not exist "geo-silhouette\main.py" (
     echo Run SETUP.bat to download it first.
     goto :fail
 )
-echo Applying the corrected V3 source patches...
+echo Applying the corrected V4 source patches...
 "%CD%\.venv\Scripts\python.exe" patch_engine.py
 if errorlevel 1 goto :fail
 echo.
