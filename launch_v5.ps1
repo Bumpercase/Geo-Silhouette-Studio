@@ -9,12 +9,12 @@ $stderr = Join-Path $logs 'server-error.log'
 $pidFile = Join-Path $work 'server.pid'
 $url = 'http://127.0.0.1:8765'
 
-# Reuse an already-running V4 server rather than starting a second copy.
+# Reuse an already-running V5 server rather than starting a second copy.
 try {
     $health = Invoke-RestMethod -Uri "$url/api/health" -TimeoutSec 2
-    if ($health.studio_version -like '4.0.0*') {
+    if ($health.studio_version -like '5.0.0*') {
         Start-Process $url
-        Write-Host 'Geo-Silhouette Studio V4 is already running.'
+        Write-Host 'Geo-Silhouette Studio V5 is already running.'
         exit 0
     }
     throw 'Port 8765 is occupied by a different application.'
@@ -32,18 +32,18 @@ for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Seconds 1
     try {
         $health = Invoke-RestMethod -Uri "$url/api/health" -TimeoutSec 2
-        if ($health.studio_version -like '4.0.0*') { $ready = $true; break }
+        if ($health.studio_version -like '5.0.0*') { $ready = $true; break }
     } catch { }
     try { $proc.Refresh() } catch { }
     if ($proc.HasExited) { break }
 }
 
 if (-not $ready) {
-    Write-Host 'The V4 server did not become ready. Recent server output:' -ForegroundColor Red
+    Write-Host 'The V5 server did not become ready. Recent server output:' -ForegroundColor Red
     if (Test-Path $stderr) { Get-Content $stderr -Tail 35 }
     if (Test-Path $stdout) { Get-Content $stdout -Tail 35 }
     throw 'Server startup failed. Review work\logs\server.log and server-error.log.'
 }
 Start-Process $url
-Write-Host 'Geo-Silhouette Studio V4 is running independently of this launcher window.' -ForegroundColor Green
+Write-Host 'Geo-Silhouette Studio V5 is running independently of this launcher window.' -ForegroundColor Green
 Write-Host "Logs: $logs"

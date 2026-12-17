@@ -1,0 +1,12 @@
+{
+  "engine_name": "Geo-Silhouette Studio Engine",
+  "engine_version": "5.0.0",
+  "derived_from": "https://github.com/minsdevv/geo-silhouette",
+  "upstream_commit": "e804e8ccd818c550f9bd10135b93b58721044188",
+  "changes": [
+    "Independent bundled engine source tree",
+    "Worldwide Natural Earth land-mask and spatially stratified global tile bank",
+    "Cardinal 0/90/180/270 degree tile rotation mode",
+    "Selectable 16:9 horizontal and 9:16 vertical video composition"
+  ]
+}

@@ -14,7 +14,7 @@ let renderActive = false;
 let lastJobsRefresh = 0;
 let currentTheme = 'dark';
 
-const MAP_URL = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson';
+const MAP_URL = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/ca96624a56bd078437bca8184e78163e5039ad19/geojson/ne_110m_admin_0_countries.geojson';
 
 window.addEventListener('beforeunload', (event) => {
   if (!renderActive) return;
@@ -171,6 +171,7 @@ async function loadMap() {
   }
 }
 function toggleCountry(code, name) {
+  if ($('worldwideMode').checked) return;
   if (!code || code.length !== 3 || code === '-99') return;
   const index = selectedCountries.indexOf(code);
   if (index >= 0) {
@@ -191,6 +192,12 @@ function toggleCountry(code, name) {
   $('countryHint').textContent = `${name || code} ${index >= 0 ? 'removed from' : 'added to'} the tile source selection.`;
 }
 function updateCountryUI() {
+  if ($('worldwideMode')?.checked) {
+    $('selectedCountries').innerHTML = '<span class="empty-selection">WORLDWIDE TERRAIN · GLOBAL TILE INDEX</span>';
+    $('countryHint').textContent = 'The renderer samples tile shapes around the world and fetches the winning Esri imagery tiles as needed. Initial global-index creation takes longer than a single-country bank.';
+    syncGeographyMode();
+    return;
+  }
   $('selectedCountries').innerHTML = selectedCountries.map(code => {
     const feature = mapFeatures.find(item => featureCode(item) === code);
     const name = feature ? featureName(feature) : code;
@@ -198,6 +205,22 @@ function updateCountryUI() {
   }).join('');
   $('selectedCountries').querySelectorAll('button').forEach(button => button.addEventListener('click', () => toggleCountry(button.dataset.code)));
   document.querySelectorAll('.country-shape').forEach(path => path.classList.toggle('selected', selectedCountries.includes(path.dataset.code)));
+  syncGeographyMode();
+}
+function syncGeographyMode() {
+  const worldwide = $('worldwideMode').checked;
+  const mode = $('mode');
+  const singleOption = mode ? [...mode.options].find(option => option.value === 'single') : null;
+  if (singleOption) singleOption.disabled = worldwide;
+  if (worldwide && mode && mode.value === 'single') mode.value = 'grid';
+  const wrap = $('countryMapWrap');
+  if (wrap) {
+    wrap.style.opacity = worldwide ? '0.38' : '1';
+    wrap.style.pointerEvents = worldwide ? 'none' : '';
+    wrap.setAttribute('aria-disabled', worldwide ? 'true' : 'false');
+  }
+  ['countrySearch','addCountryBtn'].forEach(id => { if ($(id)) $(id).disabled = worldwide; });
+  $('selectedCountries').classList.toggle('global-selected', worldwide);
 }
 function addCountryFromSearch() {
   const raw = $('countrySearch').value.trim();
@@ -215,8 +238,11 @@ function addCountryFromSearch() {
 }
 
 function collectSettings() {
+  const worldwide = $('worldwideMode').checked;
   return {
-    country: selectedCountries[0] || 'LKA', countries: [...selectedCountries],
+    country: worldwide ? 'WORLD' : (selectedCountries[0] || 'LKA'),
+    countries: worldwide ? [] : [...selectedCountries], worldwide,
+    layout: $('layoutMode').value, rotation_mode: $('rotationMode').value,
     binarize: $('binarize').value, mode: $('mode').value,
     grid_style: $('gridStyle').value, performance: $('performance').value,
     grid_size: Number($('gridSize').value), max_depth: Number($('depth').value),
@@ -234,9 +260,15 @@ function collectSettings() {
 function applySettings(s) {
   if (!s || typeof s !== 'object') return;
   if (Array.isArray(s.countries) && s.countries.length) selectedCountries = s.countries.slice(0, 4);
-  else if (s.country) selectedCountries = [String(s.country).toUpperCase()];
-  const mapping = {binarize:'binarize', mode:'mode', grid_style:'gridStyle', performance:'performance', max_depth:'depth', split_accuracy:'splitAccuracy', split_edge_accuracy:'splitEdgeAccuracy', edge_weight:'edgeWeight', frame:'startFrame', num_frames:'frameCount', title:'titleText', video_codec:'videoCodec', video_crf:'videoCrf', video_preset:'videoPreset', audio_bitrate:'audioBitrate', audio_offset_ms:'audioOffset', sample_fps:'sampleFps', export_fps:'exportFps'};
-  Object.entries(mapping).forEach(([key, id]) => { if (s[key] !== undefined && $(id)) $(id).value = s[key]; });
+  else if (s.country && String(s.country).toUpperCase() !== 'WORLD') selectedCountries = [String(s.country).toUpperCase()];
+  $('worldwideMode').checked = !!(s.worldwide || String(s.country || '').toUpperCase() === 'WORLD');
+  const mapping = {layout:'layoutMode', rotation_mode:'rotationMode', binarize:'binarize', mode:'mode', grid_style:'gridStyle', performance:'performance', max_depth:'depth', split_accuracy:'splitAccuracy', split_edge_accuracy:'splitEdgeAccuracy', edge_weight:'edgeWeight', frame:'startFrame', num_frames:'frameCount', title:'titleText', video_codec:'videoCodec', video_crf:'videoCrf', video_preset:'videoPreset', audio_bitrate:'audioBitrate', audio_offset_ms:'audioOffset', sample_fps:'sampleFps', export_fps:'exportFps'};
+  Object.entries(mapping).forEach(([key, id]) => {
+    if (s[key] === undefined || !$(id)) return;
+    const value = key === 'title' && String(s[key]).trim().toUpperCase() === 'GEO SILHOUETTE'
+      ? 'GEO SILHOUETTE BY BUMPERCASE' : s[key];
+    $(id).value = value;
+  });
   if (s.grid_size !== undefined) $('gridSize').value = String(s.grid_size);
   if (s.single_frame !== undefined) $('singleFrame').checked = !!s.single_frame;
   $('frameCount').disabled = $('singleFrame').checked;
@@ -256,7 +288,7 @@ function syncGridControls() {
 }
 function validateBeforeRender(settings) {
   if (!uploaded) throw new Error('Upload a source video first.');
-  if (!settings.countries.length) throw new Error('Select at least one tile-source country.');
+  if (!settings.worldwide && !settings.countries.length) throw new Error('Select at least one tile-source country, or enable worldwide terrain.');
   if (settings.frame < 0 || !Number.isInteger(settings.frame)) throw new Error('Start frame must be a non-negative whole number.');
   if (!settings.single_frame && (!Number.isInteger(settings.num_frames) || settings.num_frames < 1 || settings.num_frames > 10000)) throw new Error('Frame count must be between 1 and 10,000.');
   if (settings.video_crf < 14 || settings.video_crf > 35) throw new Error('CRF must be between 14 and 35.');
@@ -453,23 +485,58 @@ function setTheme(theme) {
   try { localStorage.setItem('geoSilhouetteStudioTheme', currentTheme); } catch (_) { /* private mode */ }
 }
 function setupNavigation() {
-  document.querySelectorAll('.nav-item[data-target]').forEach(button => {
+  // The workspace and render-settings columns are visible together on desktop.
+  // Track one active destination per column instead of making unrelated panels
+  // compete for a single global active tab.
+  const groups = [...document.querySelectorAll('.nav-group[data-nav-scope]')].map(group => {
+    const buttons = [...group.querySelectorAll('.nav-item[data-target]')];
+    const targets = buttons
+      .map(button => ({button, target:$(button.dataset.target)}))
+      .filter(item => item.target);
+    return {scope:group.dataset.navScope, buttons, targets};
+  });
+
+  const setActive = (scope, targetId) => {
+    const group = groups.find(item => item.scope === scope);
+    if (!group) return;
+    group.buttons.forEach(button => {
+      const active = button.dataset.target === targetId;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-current', active ? 'location' : 'false');
+    });
+  };
+
+  groups.forEach(group => group.buttons.forEach(button => {
     button.addEventListener('click', () => {
       const target = $(button.dataset.target);
       if (!target) return;
-      document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item === button));
+      setActive(group.scope, button.dataset.target);
       target.scrollIntoView({behavior:'smooth', block:'start'});
     });
-  });
-  const targets = [...document.querySelectorAll('[data-studio-section], [data-control-section]')];
-  if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(entries => {
-      const visible = entries.filter(entry => entry.isIntersecting).sort((a,b) => b.intersectionRatio - a.intersectionRatio)[0];
-      if (!visible) return;
-      document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.target === visible.target.id));
-    }, {rootMargin:'-18% 0px -58% 0px', threshold:[0.05,0.2,0.45]});
-    targets.forEach(target => observer.observe(target));
-  }
+  }));
+
+  let scrollScheduled = false;
+  const updateActiveFromScroll = () => {
+    if (scrollScheduled) return;
+    scrollScheduled = true;
+    window.requestAnimationFrame(() => {
+      scrollScheduled = false;
+      const topLine = window.innerWidth <= 760 ? 76 : 24;
+      for (const group of groups) {
+        const candidates = group.targets.map(item => {
+          const rect = item.target.getBoundingClientRect();
+          return {...item, rect, distance:Math.abs(rect.top - topLine)};
+        }).filter(item => item.rect.bottom > topLine && item.rect.top < window.innerHeight * 0.82);
+        if (!candidates.length) continue;
+        candidates.sort((a,b) => a.distance - b.distance);
+        setActive(group.scope, candidates[0].target.id);
+      }
+    });
+  };
+
+  window.addEventListener('scroll', updateActiveFromScroll, {passive:true});
+  window.addEventListener('resize', updateActiveFromScroll);
+  updateActiveFromScroll();
 }
 function renderJobHistory(items) {
   const root = $('jobHistory');
@@ -628,12 +695,25 @@ async function init() {
   $('themeToggle').addEventListener('click', () => setTheme(currentTheme === 'dark' ? 'light' : 'dark'));
   setupNavigation();
   window.addEventListener('keydown', event => {
-    if (event.altKey || event.metaKey) return;
+    if (event.altKey || event.metaKey || !event.ctrlKey) return;
     const target = event.target;
     const typing = target && (['INPUT','TEXTAREA','SELECT'].includes(target.tagName) || target.isContentEditable);
+    const key = event.key.toLowerCase();
+
+    // Global file/project actions are allowed even while a field has focus.
+    if (!event.shiftKey && key === 'o') {
+      event.preventDefault();
+      $('videoFile').click();
+      return;
+    }
+    if (event.shiftKey && key === 's') {
+      event.preventDefault();
+      saveProject();
+      return;
+    }
     if (typing) return;
-    if (event.ctrlKey && event.key === 'Enter') { event.preventDefault(); startRender(); }
-    if (event.ctrlKey && event.shiftKey && event.code === 'Space') { event.preventDefault(); if (!$('pauseBtn').hidden) togglePause(); }
+    if (!event.shiftKey && event.key === 'Enter') { event.preventDefault(); startRender(); }
+    if (event.shiftKey && event.code === 'Space') { event.preventDefault(); if (!$('pauseBtn').hidden) togglePause(); }
   });
   $('refreshJobs').addEventListener('click', refreshJobs);
   $('videoFile').addEventListener('change', event => chooseFile(event.target.files[0]));
@@ -651,13 +731,14 @@ async function init() {
   $('pauseBtn').addEventListener('click', togglePause);
   $('clearLog').addEventListener('click', () => $('log').textContent = 'Console cleared.\n');
   $('addCountryBtn').addEventListener('click', addCountryFromSearch);
+  $('worldwideMode').addEventListener('change', () => { updateCountryUI(); saveSettingsQuietly(); });
   $('countrySearch').addEventListener('keydown', event => { if (event.key === 'Enter') addCountryFromSearch(); });
   document.querySelectorAll('.density-choice').forEach(button => button.addEventListener('click', () => {
     $('gridSize').value = button.dataset.grid;
     syncGridControls();
     saveSettingsQuietly();
   }));
-  const persistentSettingIds = ['mode','gridStyle','gridSize','depth','splitAccuracy','splitEdgeAccuracy','uniformContour','performance','binarize','edgeWeight','startFrame','frameCount','singleFrame','sampleFps','exportFps','titleText','videoCodec','videoCrf','videoPreset','audioBitrate','audioOffset','noAudio'];
+  const persistentSettingIds = ['worldwideMode','mode','gridStyle','gridSize','depth','splitAccuracy','splitEdgeAccuracy','uniformContour','performance','binarize','edgeWeight','rotationMode','layoutMode','startFrame','frameCount','singleFrame','sampleFps','exportFps','titleText','videoCodec','videoCrf','videoPreset','audioBitrate','audioOffset','noAudio'];
   persistentSettingIds.forEach(id => {
     const element = $(id);
     element.addEventListener('change', saveSettingsQuietly);
@@ -696,16 +777,16 @@ async function init() {
     const health = await api('/api/health');
     const badge = $('engineBadge');
     if (health.engine_installed && health.engine_patched) {
-      badge.textContent = `ENGINE READY · ${health.python}`;
+      badge.textContent = `V5 ENGINE READY · ${health.python}`;
       badge.classList.add('ready');
     } else if (health.engine_installed) {
-      badge.textContent = 'ENGINE FOUND · PATCH REQUIRED';
+      badge.textContent = 'ENGINE FOUND · SOURCE CHECK FAILED';
       badge.classList.add('warning');
-      setMessage('Engine needs V4 patching', 'Run SETUP.bat again to apply the V4 compatibility and reliability patches.');
+      setMessage('Engine package is incomplete', 'Run SETUP.bat again to restore the bundled engine files.');
     } else {
-      badge.textContent = 'ENGINE NOT INSTALLED';
+      badge.textContent = 'ENGINE NOT FOUND';
       badge.classList.add('warning');
-      setMessage('Engine not installed', 'Close the Studio and run SETUP.bat first.');
+      setMessage('Bundled engine not found', 'Close the Studio and run SETUP.bat to verify the engine package.');
     }
     if (health.input_video) sourceReady({filename:health.input_video, size:0, preview_url:'/api/input/video'});
   } catch (error) {

@@ -1,4 +1,4 @@
 Geo-Silhouette Studio
-Version: 4.0.0
-Release: Final V4 package
-Upstream engine: minsdevv/geo-silhouette @ e804e8ccd818c550f9bd10135b93b58721044188
+Version: 5.0.0
+Release: Final
+Engine: Bundled V5 rendering engine

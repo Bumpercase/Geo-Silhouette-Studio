@@ -1,21 +1,19 @@
 # Changelog
 
-## 4.0.0 — Final V4 package
+## 5.0.0 — Final release
 
-- Replaced development-only in-memory queue handling with persisted job records and queue recovery.
-- Runs the satellite renderer detached from the Studio server, with file-backed engine logs.
-- Reconnects to a surviving renderer after a Studio server restart using PID, process start-time and command-line verification.
-- Recovers a job saved during the short pending-to-queued transition instead of leaving it stranded in history.
-- Validates orphaned renderer outputs after a server restart, so completed detached work is not mislabelled as interrupted when Windows no longer exposes its exit code.
-- Preserves partial frames from interrupted renders and adds Retry actions for jobs with source snapshots.
-- Added Job History API and UI.
-- Added a navigation rail, three-column Studio workspace, frame timeline and light/dark theme.
-- Added Ctrl+Enter render and Ctrl+Shift+Space pause/resume shortcuts.
-- Added a local regression test suite and `CHECKS.bat`.
-- Preserved V3.0.2 rendering options and upstream matching algorithm.
+- Finalised the bundled V5 rendering engine; setup installs the engine directly without cloning or patching a second checkout.
+- Added global terrain coverage using a Natural Earth land mask and a spatially distributed, memory-bounded tile index.
+- Added four-direction tile rotation (0°, 90°, 180°, 270°) and retained optional fine 32-angle rotation.
+- Added selectable horizontal 1920×1080 and vertical 1080×1920 video compositions.
+- Horizontal maps now show the selected country for one-country renders, a combined map for two-country renders, and the green world map for worldwide or three-plus-country renders.
+- Updated both video compositions with the GEO SILHOUETTE BY BUMPERCASE heading and the SATELLITE TERRAIN COMPOSITION subheading.
+- Grouped navigation by workspace and render-settings columns, tracked each column independently, and placed System directly below Projects.
+- Added Ctrl+O to choose a source video and Ctrl+Shift+S to save the current settings as a project.
+- Retained persistent jobs, queue/recovery, safe file handling, frame archives, audio controls, FFmpeg export, presets, projects, Render Library, diagnostics, and the V4 Studio workflow.
 
-## 4.0.0-dev2 — Reliability preview
+## 4.0.0 — Previous Studio release
 
-- Improved JSON writes and recovery, Windows cache handling and engine patching.
-- Added browser reconnection and hidden background server launcher.
-- Added diagnostics, saved frame recovery and API checks.
+- Persistent render jobs, detached renderer service, queue recovery and restart reconnection.
+- Safer settings, project, preset and job-record writes.
+- Redesigned Studio workspace, render timeline, Job History, themes, diagnostics and comparison tools.

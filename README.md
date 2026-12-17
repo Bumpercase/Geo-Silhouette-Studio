@@ -1,199 +1,165 @@
-# Geo-Silhouette Studio V4.0.0
+# Geo-Silhouette Studio V5.0.0
 
-**Turn video into satellite-imagery mosaics.** Geo-Silhouette Studio is a Windows desktop application with a browser-based control room and a local Python rendering engine. It analyses frames from a source video, matches their silhouettes to geographic tile patterns, and composes the result from real satellite imagery.
+**Turn video into satellite-imagery mosaics.** Geo-Silhouette Studio analyses frames from a source video, matches their silhouettes against geographic terrain patterns, and builds a video from satellite-image tiles.
 
-V4 focuses on a more dependable rendering workflow: persistent jobs, a detached render service, restart recovery, safer file handling, and a redesigned Studio interface. The upstream matching algorithm is retained for this release.
+V5.0.0 is the final V5 release. It bundles the rendering engine inside the application package and adds worldwide terrain mode, selectable video compositions, and four-direction tile rotation while retaining the Studio's persistent render workflow.
 
-> **Platform:** Windows 10/11, 64-bit  
-> **Release:** 4.0.0  
-> **Interface:** Runs locally at `http://127.0.0.1:8765`
+![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue) ![Version](https://img.shields.io/badge/version-5.0.0-green) ![Python](https://img.shields.io/badge/Python-3.11-blue)
 
 ## Contents
 
-- [Highlights](#highlights)
-- [Grid and rendering modes](#grid-and-rendering-modes)
+- [Features](#features)
+- [Video compositions](#video-compositions)
+- [Terrain sources](#terrain-sources)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [First render](#first-render)
-- [Render jobs and background operation](#render-jobs-and-background-operation)
-- [Files, cache, and data](#files-cache-and-data)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Project structure](#project-structure)
 - [Troubleshooting](#troubleshooting)
-- [Checks and diagnostics](#checks-and-diagnostics)
-- [Architecture and upstream project](#architecture-and-upstream-project)
-- [Licensing note](#licensing-note)
+- [External data and notices](#external-data-and-notices)
 
-## Highlights
+## Features
 
-### Studio workspace
+### Rendering engine
 
-- Three-column workspace with navigation, source/output preview, render monitor, and settings.
-- Dark and light themes.
-- Render timeline, progress, throughput, estimated remaining time, CPU/RAM readings, and engine console.
-- Job History, saved projects, custom presets, and a local Render Library.
-- Side-by-side video comparison with synchronised playback.
-
-### Persistent rendering
-
-- The local Studio service runs independently of the browser tab and launcher window.
-- The rendering engine runs as a separate process; closing the browser does not cancel a render.
-- Job settings, source snapshots, process details, queue entries, and progress records are saved to disk.
-- On restart, V4 attempts to reconnect to a surviving renderer and restore queued jobs.
-- Completed or partial frame output is checked and retained where possible. Recoverable jobs can be retried from Job History.
-- One render runs at a time, with up to ten additional jobs waiting in the queue.
-
-### Safer file handling
-
-- Settings, projects, presets, and job records use temporary-file writes and atomic replacement.
-- Valid JSON backups are maintained and used to recover damaged primary files when possible.
-- Windows file-lock and sharing errors receive bounded retries.
-- The engine patcher validates staged changes, keeps pre-patch copies, and rolls back an unsuccessful patch operation.
-- Satellite tile downloads use retry and cache-protection logic; rendering can continue with an in-memory tile if the cache cannot be written.
-
-### Geography and export
-
-- Select up to four tile-source countries using the map or ISO-3 country codes.
-- H.264 or H.265/HEVC video export through FFmpeg.
-- Audio extraction, configurable audio offset, output frame rate, and encoding quality controls.
-- Render Library actions for previewing, downloading, comparing, re-encoding, and rebuilding video from retained frame archives.
-
-## Grid and rendering modes
-
-**Normal grid** uses uniform blocks across the image:
-
-| Density | Layout | Use |
-|---|---:|---|
-| Low | 4 × 4 | Faster, broader shapes |
-| Medium | 8 × 8 | More shape detail |
-| High | 16 × 16 | Finer uniform detail |
-
-**Adaptive grid** subdivides detailed silhouette areas while leaving flatter regions in larger blocks. Its maximum density can be set to 4 × 4, 8 × 8, or 16 × 16. The matching algorithm itself is retained from the upstream engine in V4.0.0.
-
-Other controls include:
-
+- Normal grids at 4×4, 8×8, and 16×16.
+- Adaptive subdivision that allocates more detail to complex silhouette areas.
+- Cardinal tile rotation at 0°, 90°, 180°, and 270°; optional fine 32-angle rotation.
+- Worldwide tile-bank mode using a global land mask and spatially distributed tile sampling.
+- Country-specific and multi-country tile sources.
 - Otsu, adaptive-threshold, edge-based, and background-difference silhouette extraction.
-- Fast, Balanced, and Quality performance profiles.
-- Single-frame preview, start frame, frame count, source sampling FPS, and output FPS.
-- Video title, H.264/H.265 codec, CRF quality, encoder preset, audio bitrate, and audio synchronisation offset.
+- Temporal tile reuse and matching continuity where supported by the render mode.
 
-The upstream **Single region** mode is limited to one VNM still frame. Use **Grid** mode for video renders and other tile-source countries. Availability of geographic data and satellite imagery depends on the upstream providers.
+### Studio workflow
+
+- Browser-based local control room at `http://127.0.0.1:8765`.
+- Detached rendering service: closing the browser does not cancel an active render.
+- Persistent jobs, render queue, restart recovery, and retry support.
+- Saved projects, custom presets, Render Library, side-by-side comparison, and retained frame archives.
+- Render progress, throughput, ETA, CPU/RAM readings, engine console, and downloadable diagnostics.
+- Dark and light themes.
+
+### Export
+
+- FFmpeg-based H.264 and H.265/HEVC export.
+- Original source-audio extraction and muxing, optional no-audio export, and audio offset control.
+- Configurable source sampling FPS, output FPS, CRF quality, encoder preset, and audio bitrate.
+- Re-encode existing MP4 files and rebuild videos from retained frame archives.
+
+## Video compositions
+
+| Composition | Output size | Layout |
+|---|---:|---|
+| Horizontal | 1920 × 1080 | Large terrain grid on the left; source silhouette, match-difference preview, map, and six statistics on the right. |
+| Vertical | 1080 × 1920 | Original portrait layout with the terrain grid, country map, and statistics. |
+
+Both compositions include the **GEO SILHOUETTE BY BUMPERCASE** heading and **SATELLITE TERRAIN COMPOSITION** subheading by default. A custom video title can be entered in the render controls.
+
+Horizontal map selection follows these rules:
+
+| Selected terrain sources | Map in the rendered video |
+|---:|---|
+| 1 country | Selected country's map |
+| 2 countries | Combined map of both selected countries |
+| 3 or 4 countries | Green world map |
+| Worldwide terrain | Green world map |
+
+The terrain panel preserves its aspect ratio; tiles are not stretched to fill the canvas.
+
+## Terrain sources
+
+Choose one of the following source modes:
+
+- **One country:** uses the selected country's geographic source and map.
+- **Two countries:** combines both selected sources; horizontal output shows both country outlines in one fitted map.
+- **Three or four countries:** the horizontal output uses the world map.
+- **Worldwide terrain:** samples terrain descriptors across the global land mask. The global bank is deliberately bounded rather than indexing every XYZ tile at every zoom level; selected satellite imagery is fetched on demand.
+
+Country-specific banks use detailed country boundary and land-cover data where available. Worldwide mode uses lower/mid zooms and geographically distributed samples to limit memory and cache size. Worldwide mode is intended for Grid rendering. The legacy single-region mode remains limited to its existing Vietnam still-frame workflow.
+
+The worldwide index is not an exhaustive catalogue of every satellite image. Coverage, detail, and download availability depend on the geographic data and imagery providers.
 
 ## Requirements
 
-Install these before running setup:
+1. **Windows 10/11, 64-bit.**
+2. **Python 3.11, 64-bit**, with the Windows Python launcher (`py.exe`).
+3. **FFmpeg**, with `ffmpeg.exe` and `ffprobe.exe` available on `PATH` for MP4 encoding and audio inspection.
+4. Internet access for dependency installation, geographic boundary downloads, and satellite imagery.
 
-1. **Python 3.11, 64-bit** — the setup script uses the Windows `py` launcher and specifically checks for Python 3.11.
-2. **Git for Windows** — used to download the pinned upstream engine revision.
-3. **FFmpeg** — required for MP4 encoding and re-encoding. Add its `bin` directory to `PATH`.
-4. **ffprobe** — recommended for source-video and audio-stream inspection; it is normally distributed with FFmpeg.
-5. An internet connection — required during setup and when the engine needs to fetch geographic or satellite data.
-
-Node.js is optional. `CHECKS.bat` uses it for an additional JavaScript syntax check when it is installed.
+Git for Windows is not required. The rendering engine source is included in this package.
 
 ## Installation
 
-1. Download and extract the V4 package to a normal writable folder, for example `D:\Geo-Silhouette-Studio-V4`.
-2. Do not extract it over V3.0.2 or another development folder.
-3. Install the requirements listed above. Reopen Command Prompt after changing `PATH` so the updated environment is available.
-4. Run **`SETUP.bat`**. It creates the local `.venv`, installs the Studio and engine dependencies, downloads the tested engine revision, and applies the V4 compatibility patches.
-5. When setup completes, run **`CHECKS.bat`** to run the local regression tests.
-6. Run **`START.bat`**. The Studio opens in your default browser at `http://127.0.0.1:8765`.
+1. Download and extract the V5.0.0 package to a writable folder, for example `D:\Geo-Silhouette-Studio-V5`.
+2. Install Python 3.11 64-bit and FFmpeg. Reopen Command Prompt after changing `PATH`.
+3. Run **`SETUP.bat`**. It creates `.venv`, installs Studio and engine dependencies, and checks the bundled engine source. It does not clone or patch another repository.
+4. Run **`CHECKS.bat`** to execute compilation and regression checks.
+5. Run **`START.bat`**. The local Studio opens at `http://127.0.0.1:8765`.
 
-The first setup may take several minutes because the Python and geospatial dependencies are substantial. The first render for a country may also take longer while geographic data and satellite tiles are downloaded or built into the local cache.
+The first installation can take several minutes because geospatial dependencies are substantial. The first render for a country or worldwide mode also needs to build/download geographic and tile caches.
 
 ## First render
 
-1. Open the Studio with `START.bat`.
-2. Choose one or more tile-source countries on the map, or enter a country name or ISO-3 code.
-3. Upload a supported video file: `.mp4`, `.mov`, `.mkv`, `.avi`, `.webm`, or `.m4v`.
-4. Choose Grid mode, Normal or Adaptive grid behaviour, and a density.
-5. For a quick check, enable **Single-frame preview**. For a video, set the start frame and frame count.
-6. Review audio and export settings, then select **Start render**.
-7. Find the result in the Render Library and in the local `work\output` folder.
+1. Upload a source video (`.mp4`, `.mov`, `.mkv`, `.avi`, `.webm`, or `.m4v`).
+2. Select one to four countries on the map, or enable **Use worldwide terrain**.
+3. Select **Normal** or **Adaptive** grid mode and choose the grid density.
+4. Select **4 directions** or **Fine rotation**.
+5. Choose **Horizontal** or **Vertical** composition.
+6. Set the frame range, source sampling FPS, output FPS, video codec, quality, and audio options.
+7. Use **Single-frame preview** to check the composition, then run a short render before processing a longer clip.
 
-For the first run, a short clip is recommended. Higher grid density, more selected countries, larger frame counts, and Quality mode can use substantially more time, memory, and disk space.
+Higher grid density, adaptive detail, additional source countries, and longer videos increase CPU time, memory use, download requirements, and disk usage.
 
-## Render jobs and background operation
-
-V4 separates the browser interface, Studio service, and rendering engine:
-
-- Closing the browser tab does **not** stop a render. Reopen `START.bat` or visit `http://127.0.0.1:8765` to reconnect to the Studio.
-- Closing the `START.bat` console does **not** stop the hidden Studio service.
-- **`STOP.bat` stops the Studio service only.** An already detached render is designed to continue; start the Studio again to reconnect.
-- Use **Cancel render** in the Studio when you actually want to terminate the active render.
-- A Windows shutdown, power loss, or forced termination of the renderer can interrupt a job. V4 attempts to preserve completed frames and mark the job appropriately. Retry is available when the required source snapshot remains available.
-
-Keyboard shortcuts:
+## Keyboard shortcuts
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl` + `Enter` | Start a render |
-| `Ctrl` + `Shift` + `Space` | Pause or resume an active render |
+| `Ctrl + O` | Choose a source video |
+| `Ctrl + Enter` | Start a render |
+| `Ctrl + Shift + Space` | Pause or resume an active render |
+| `Ctrl + Shift + S` | Save current render settings as a project |
 
-The service listens on `127.0.0.1` only. It is designed for use on the same PC; do not expose the port through router port-forwarding or a public reverse proxy.
+For `Ctrl + Shift + S`, enter a project name in **Projects & Presets** first. The shortcut works even while the project-name field is focused.
 
-## Files, cache, and data
-
-The application creates its working folders alongside the installation:
+## Project structure
 
 | Path | Purpose |
 |---|---|
-| `work\input\` | Uploaded source videos |
-| `work\output\` | Job records, rendered files, previews, and retained frames |
-| `work\projects\` | Saved project settings |
-| `work\presets\` | User-created render presets |
-| `work\logs\` | Studio service output and error logs |
-| `geo-silhouette\` | Pinned upstream engine, patched locally by V4 |
-| `.venv\` | Python environment created by setup |
+| `server.py` | Local API, persistent jobs, queue, recovery, and file management. |
+| `web/` | Browser interface and visual styling. |
+| `engine/` | Bundled silhouette matching, tile-bank, renderer, geographic data, and audio/video modules. |
+| `tests/` | Studio and V5 regression tests. |
+| `work/input/` | Uploaded source videos. |
+| `work/output/` | Job records, exported videos, previews, and retained frames. |
+| `work/projects/` | Saved project settings. |
+| `work/presets/` | Custom render presets. |
+| `work/logs/` | Studio logs and diagnostic information. |
+| `engine/cache/` | Geographic masks, tile-bank indexes, and satellite-image tiles. |
+| `.venv/` | Python environment created by setup. |
 
-Do not delete a `work\output\job_*` folder while its job is running. Job records and source snapshots in those folders are used for monitoring, restart recovery, and retry. Render archives and retained PNG frames can consume substantial disk space; remove old jobs only after confirming that you no longer need them.
-
-The Studio service and rendering engine run locally. The source video is processed by the local engine. However, the application does contact external services for the upstream engine download, geographic datasets, country outlines, and satellite imagery. Those providers may receive data requests and apply their own availability, terms, and rate limits. The Studio does not bundle the satellite imagery.
+Do not delete an active `work/output/job_*` folder. It is used for render monitoring, restart recovery, and retry. Clear cached geographic or satellite data only when necessary; those files may need to be downloaded or rebuilt on the next render.
 
 ## Troubleshooting
 
-### `SETUP.bat` says Python was not found
+### Python 3.11 is not found
 
-Install Python 3.11 **64-bit** and ensure the Windows Python launcher (`py.exe`) is available. Open a new terminal and check `py -3.11 --version` before running setup again.
+Install Python 3.11 64-bit and ensure `py.exe` is available. Check with `py -3.11 --version`, then run `SETUP.bat` again.
 
-### Git is not found
+### MP4 export fails
 
-Install Git for Windows, ensure `git` is on `PATH`, reopen the terminal, and run `SETUP.bat` again.
+Check that both `ffmpeg` and `ffprobe` are available on `PATH`. H.265 requires an FFmpeg build containing `libx265`; H.264 is the more compatible fallback.
 
-### MP4 export fails or FFmpeg is missing
+### Satellite imagery downloads time out
 
-Install an FFmpeg build that includes the requested encoder, add its `bin` folder to `PATH`, and reopen the Studio. H.265 requires an FFmpeg build with the `libx265` encoder. `ffprobe` is recommended for checking source audio streams.
+Imagery and geographic datasets are provided by external services. Temporary outages, network timeouts, rate limits, or blocked domains may interrupt a render. Keep the local cache and retry when the provider is reachable.
 
-### The Studio does not open
+### The Studio does not open or reconnect
 
-Run `START.bat` again and review `work\logs\server.log` and `work\logs\server-error.log`. If port `8765` is occupied by another application, close that application or resolve the port conflict before starting V4.
+Run `START.bat` and inspect `work/logs/server.log` and `work/logs/server-error.log`. The diagnostics report is available from the Studio or at `http://127.0.0.1:8765/api/diagnostics`. Keep the affected `work/output/job_*` folder when reporting a failed render.
 
-### A render is interrupted or does not reconnect
+## External data and notices
 
-Reopen the Studio with `START.bat`, then inspect Job History. Download diagnostics from the Studio's **Diagnostics** link or open `http://127.0.0.1:8765/api/diagnostics`. Keep the affected `work\output\job_*` directory and logs when reporting the problem.
+The Studio runs locally, but it requests geographic boundaries and satellite imagery from external providers. These services have their own terms, availability, and rate limits. Satellite imagery is not bundled with the application.
 
-### Satellite data downloads are slow or time out
-
-Check the internet connection and try again later. The engine uses external geographic and imagery providers; temporary outages, rate limits, or large first-time downloads can affect render startup. Keep the local cache unless you specifically need to rebuild it.
-
-## Checks and diagnostics
-
-Run **`CHECKS.bat`** after setup or after changing files. It performs:
-
-- Python compilation checks for the Studio and patched engine files.
-- The seven runtime regression tests included in `tests\test_runtime.py`.
-- A JavaScript syntax check when Node.js is installed.
-
-The Studio provides a downloadable diagnostics report at `http://127.0.0.1:8765/api/diagnostics`. Include that report and the relevant files from `work\logs\` when reporting a problem. Remove personal filenames or other information you do not want to share before posting logs publicly.
-
-## Architecture and upstream project
-
-The V4 package contains the local FastAPI service, browser interface, Windows launch scripts, patcher, and regression tests. During setup it downloads the upstream rendering engine at a pinned commit so that the patcher works against a known source revision:
-
-- Upstream engine: [minsdevv/geo-silhouette](https://github.com/minsdevv/geo-silhouette)
-- Pinned revision: [`e804e8c`](https://github.com/minsdevv/geo-silhouette/commit/e804e8ccd818c550f9bd10135b93b58721044188)
-
-The upstream engine performs silhouette extraction, matching, geographic tile selection, and image composition. The V4 Studio manages the local workflow, job lifecycle, recovery, and interface. The browser map uses Natural Earth-derived country outlines; satellite imagery and other geographic data are fetched from the providers configured by the upstream engine.
-
-## Licensing note
-
-The V4 archive does not currently include a `LICENSE` file for the Studio wrapper. The upstream engine's licence does not automatically determine the licence of this Studio code. Add the intended project licence before inviting external contributions or granting permission to reuse or redistribute the wrapper. Third-party geographic and imagery providers have separate terms.
+Third-party software and data notices are provided in [`UPSTREAM_NOTICE.md`](UPSTREAM_NOTICE.md). Review those notices before redistributing modified packages.

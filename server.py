@@ -19,14 +19,14 @@ from typing import Any, Optional
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 try:
     import psutil
 except ImportError:  # resource gauges are optional if psutil is unavailable
     psutil = None
 
-VERSION = "4.0.0"
+VERSION = "5.0.0"
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 WORK = ROOT / "work"
@@ -34,12 +34,12 @@ INPUT = WORK / "input"
 OUTPUT = WORK / "output"
 PROJECTS = WORK / "projects"
 PRESETS = WORK / "presets"
-ENGINE = ROOT / "geo-silhouette"
+ENGINE = ROOT / "engine"
 SETTINGS_FILE = WORK / "studio_settings.json"
 for folder in (INPUT, OUTPUT, PROJECTS, PRESETS):
     folder.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="Geo-Silhouette Studio V4", version=VERSION)
+app = FastAPI(title="Geo-Silhouette Studio", version=VERSION)
 app.mount("/web", StaticFiles(directory=WEB), name="web")
 lock = threading.RLock()
 process: Optional[subprocess.Popen[str]] = None
@@ -61,8 +61,11 @@ ISO3_RE = re.compile(r"^[A-Z]{3}$")
 
 
 class RenderSettings(BaseModel):
-    country: str = Field(default="LKA", min_length=3, max_length=3)
+    country: str = Field(default="LKA", min_length=3, max_length=5)
     countries: list[str] = Field(default_factory=list, max_length=4)
+    worldwide: bool = False
+    layout: str = "horizontal"
+    rotation_mode: str = "cardinal"
     binarize: str = "otsu"
     mode: str = "grid"
     grid_style: str = "normal"
@@ -75,7 +78,7 @@ class RenderSettings(BaseModel):
     edge_weight: float = Field(default=1.0, ge=0.0, le=3.0)
     frame: int = Field(default=0, ge=0)
     num_frames: int = Field(default=150, ge=1, le=10000)
-    title: str = Field(default="GEO SILHOUETTE", max_length=48)
+    title: str = Field(default="GEO SILHOUETTE BY BUMPERCASE", max_length=48)
     single_frame: bool = False
     no_audio: bool = False
     video_codec: str = "h264"
@@ -86,12 +89,36 @@ class RenderSettings(BaseModel):
     sample_fps: float = Field(default=0, ge=0, le=120)
     export_fps: float = Field(default=0, ge=0, le=120)
 
+    @field_validator("title")
+    @classmethod
+    def migrate_legacy_video_title(cls, value: str) -> str:
+        value = value.strip()
+        if value.upper() == "GEO SILHOUETTE":
+            return "GEO SILHOUETTE BY BUMPERCASE"
+        return value
+
     @field_validator("country")
     @classmethod
     def validate_country(cls, value: str) -> str:
         value = value.strip().upper()
-        if not ISO3_RE.fullmatch(value):
-            raise ValueError("Country must be a three-letter ISO code, such as LKA or JPN.")
+        if value != "WORLD" and not ISO3_RE.fullmatch(value):
+            raise ValueError("Country must be a three-letter ISO code, or WORLD for global coverage.")
+        return value
+
+    @field_validator("layout")
+    @classmethod
+    def validate_layout(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in {"horizontal", "vertical"}:
+            raise ValueError("Layout must be horizontal or vertical.")
+        return value
+
+    @field_validator("rotation_mode")
+    @classmethod
+    def validate_rotation_mode(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in {"cardinal", "fine"}:
+            raise ValueError("Rotation mode must be cardinal or fine.")
         return value
 
     @field_validator("countries")
@@ -107,6 +134,12 @@ class RenderSettings(BaseModel):
         if len(out) > 4:
             raise ValueError("Select no more than four countries at once to limit memory use.")
         return out
+
+    @model_validator(mode="after")
+    def validate_worldwide_mode(self):
+        if (self.worldwide or self.country.upper() == "WORLD") and self.mode != "grid":
+            raise ValueError("Worldwide terrain is supported in Grid mode only.")
+        return self
 
 
 class ProjectPayload(BaseModel):
@@ -280,11 +313,12 @@ def home():
 def health():
     engine_ok = (ENGINE / "main.py").is_file()
     journey_ok = (ENGINE / "journey.py").is_file()
-    patched = (ENGINE / ".studio_v4_patched").is_file()
+    # V5 ships its engine as source in the package; no runtime patch step is needed.
+    patched = engine_ok and (ENGINE / "engine_info.json").is_file()
     videos = sorted((p for p in INPUT.glob("source.*") if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
     return {
         "ok": True, "studio_version": VERSION, "server_pid": os.getpid(), "engine_installed": engine_ok,
-        "engine_patched": patched, "journey_module": journey_ok,
+        "engine_patched": patched, "engine_source_verified": patched, "journey_module": journey_ok,
         "python": sys.version.split()[0], "ffmpeg": shutil.which("ffmpeg"),
         "ffprobe": shutil.which("ffprobe"), "cpu_threads": os.cpu_count() or 1,
         "input_video": videos[0].name if videos else None,
@@ -407,13 +441,14 @@ def save_preset(payload: PresetPayload):
 
 def _build_command(settings: RenderSettings, video: Path, out_dir: Path, output_file: Path) -> list[str]:
     engine_main = ENGINE / "main.py"
-    selected = settings.countries or [settings.country]
+    selected = ["WORLD"] if settings.worldwide or settings.country.upper() == "WORLD" else (settings.countries or [settings.country])
     primary = selected[0]
     cmd = [sys.executable, str(engine_main), "--video", str(video.resolve()),
            "--country", primary, "--binarize", settings.binarize,
            "--mode", settings.mode, "--frame", str(settings.frame),
            "--num-frames", "1" if settings.single_frame else str(settings.num_frames),
-           "--out-dir", str(out_dir.resolve()), "--output", str(output_file.resolve())]
+           "--out-dir", str(out_dir.resolve()), "--output", str(output_file.resolve()),
+           "--layout", settings.layout, "--rotation-mode", settings.rotation_mode]
     if len(selected) > 1:
         cmd += ["--countries", ",".join(selected)]
     if settings.mode == "grid":
@@ -448,6 +483,8 @@ def _render_job_summary(job: dict[str, Any]) -> dict[str, Any]:
         "job_id": job["job_id"],
         "video": job["source_name"],
         "grid": f"{settings.grid_size}×{settings.grid_size}" if settings.grid_style == "normal" else f"Adaptive · {2 ** settings.max_depth}×{2 ** settings.max_depth}",
+        "layout": settings.layout,
+        "tile_source": "Worldwide" if settings.worldwide or settings.country == "WORLD" else ", ".join(settings.countries or [settings.country]),
         "created": job["created"],
     }
 
@@ -1079,7 +1116,8 @@ def run_process(cmd: list[str], settings: RenderSettings, job_dir: Path, render_
         pause_file = job_dir / ".studio_pause"
         pause_file.unlink(missing_ok=True)
         env["GEO_SILHOUETTE_PAUSE_FILE"] = str(pause_file)
-        _append_log(f"V4 job started · {len(selected)} country/countries · {threads} native threads")
+        source_label = "worldwide terrain" if settings.worldwide or settings.country == "WORLD" else f"{len(selected)} country/countries"
+        _append_log(f"V5 job started · {source_label} · {settings.layout} layout · {settings.rotation_mode} rotation · {threads} native threads")
         _append_log("Countries: " + ", ".join(selected))
         with lock:
             state.update(status="running", stage="rendering", message="Rendering satellite imagery…")
@@ -1340,7 +1378,7 @@ def diagnostics_report():
     health_data = health()
     status_data = get_status()
     lines = [
-        f"Geo-Silhouette Studio V4 diagnostics ({VERSION})",
+        f"Geo-Silhouette Studio diagnostics ({VERSION})",
         f"Generated: {datetime.now().astimezone().isoformat()}",
         "",
         "[Environment]",
@@ -1350,7 +1388,7 @@ def diagnostics_report():
         f"FFmpeg: {health_data['ffmpeg'] or 'NOT FOUND'}",
         f"FFprobe: {health_data['ffprobe'] or 'NOT FOUND'}",
         f"Engine installed: {health_data['engine_installed']}",
-        f"Engine patched: {health_data['engine_patched']}",
+        f"Bundled engine source verified: {health_data['engine_source_verified']}",
         f"Input video: {health_data['input_video'] or 'NONE'}",
         "",
         "[Render state]",
@@ -1434,7 +1472,7 @@ def cache_status():
                 except OSError:
                     continue
     return {"exists": cache_dir.is_dir(), "bytes": total_bytes, "files": file_count,
-            "running": bool(state.get("running")), "path": "geo-silhouette/cache"}
+            "running": bool(state.get("running")), "path": "engine/cache"}
 
 
 @app.delete("/api/cache")

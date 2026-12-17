@@ -7,19 +7,16 @@ if not exist ".venv\Scripts\python.exe" (
   exit /b 1
 )
 set "PYTHON=%CD%\.venv\Scripts\python.exe"
-echo [1/3] Compiling Studio Python files...
-"%PYTHON%" -m py_compile server.py patch_engine.py tests\test_runtime.py
+echo [1/4] Compiling Studio Python files...
+"%PYTHON%" -m py_compile server.py tests\test_runtime.py
 if errorlevel 1 goto :failed
-if exist "geo-silhouette\main.py" (
-  echo [2/3] Compiling patched engine Python files...
-  "%PYTHON%" -m py_compile geo-silhouette\main.py geo-silhouette\tile_bank.py geo-silhouette\journey.py geo-silhouette\audio_video.py geo-silhouette\frame_cache.py
-  if errorlevel 1 goto :failed
-) else (
-  echo [2/3] Engine not installed; skipping engine compilation.
-)
-echo [3/3] Running runtime regression tests...
+echo [2/4] Compiling independent engine modules...
+"%PYTHON%" -m py_compile engine\main.py engine\tile_bank.py engine\vietnam_data.py engine\renderer.py engine\matcher.py engine\journey.py engine\audio_video.py engine\frame_cache.py
+if errorlevel 1 goto :failed
+echo [3/4] Running Studio runtime regression tests...
 "%PYTHON%" -m unittest discover -s tests -v
 if errorlevel 1 goto :failed
+echo [4/4] Checking browser JavaScript...
 where node >nul 2>nul
 if errorlevel 1 (
   echo Node.js not found; skipping the optional JavaScript syntax check.
